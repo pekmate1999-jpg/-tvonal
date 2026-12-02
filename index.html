@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#2f7d1a">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="app-version" content="1.32.9">
+<meta name="app-version" content="1.33.0">
 <title>Ágynemű futár</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -1737,6 +1737,8 @@ function viewSet(){
     <option value="wa" ${cfg.viberMode==='wa'?'selected':''}>Közvetlenül WhatsApp</option>
     <option value="link" ${cfg.viberMode==='link'?'selected':''}>Közvetlenül Viber</option></select>
   <div class="lbl">Szokásos kezdés (új napnál ebből tervez; üresen: a mostani időből)</div><input type="time" data-cfg="startTime" value="${esc(cfg.startTime||'')}" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit;margin-top:4px">
+  <div class="lbl">Szekrényfotó, ha a takarító húzta le</div><select data-cfg="closetPhoto" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit;margin-top:4px">
+    <option value="1" ${cfg.closetPhoto!=='0'?'selected':''}>Figyelmeztessen (Kész előtt rákérdez)</option><option value="0" ${cfg.closetPhoto==='0'?'selected':''}>Ne figyelmeztessen</option></select>
   <div class="lbl">Üzenet formája</div><select data-cfg="msgStyle" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit;margin-top:4px">
     <option value="short" ${(cfg.msgStyle||'short')==='short'?'selected':''}>Rövid, egy sorban – „VÍG-1 kész, lehúztam, WC-papír pótolva”</option>
     <option value="long" ${cfg.msgStyle==='long'?'selected':''}>Részletes, soronként, emojikkal</option></select>
@@ -1997,6 +1999,9 @@ function askDone(stop,viber){
   ui.todoChk={};ui.mxPhoto=null;ui.mx={extras:[],other:'',code:'',strip:stop.cleaner==='strip'};
   ui.modal={id:stop.id,viber:!!viber};render();
 }
+function closetOk(){const mx=ui.mx||{};if(cfg.closetPhoto==='0'||mx.strip||ui.mxPhoto)return true;
+  const s=ui.modal&&today&&today.stops.find(x=>x.id===ui.modal.id);if(!s||s.type==='depot'||s.appt)return true;
+  return confirm('📷 Nem csatoltál fotót a szekrényről.\n\nLefotóztad? (OK = igen, kész · Mégse = visszamegyek fotózni)')}
 function finishModal(answer){
   const m=ui.modal;ui.modal=null;
   const s=m&&today&&today.stops.find(x=>x.id===m.id);
@@ -2071,9 +2076,10 @@ function modalHtml(){
     ${T.length?`<div class="small">📝 Teendők – pipáld ki, amit elintéztél (ami kimarad, legközelebb is itt lesz):</div>`+T.map(({a:x,t})=>`<button class="${chk[t.id]?'on':''}" style="justify-content:flex-start;text-align:left;font-size:16px;padding:12px" data-act="todoChk" data-tid="${t.id}">${chk[t.id]?'☑':'☐'} ${T.length&&stopApts(s).length>1?esc(x.name)+': ':''}${esc(t.text)}</button>`).join(''):''}
     ${(()=>{const mx=ui.mx||{extras:[]};
       return`<div class="lbl" style="margin-top:4px">🧺 Ágynemű</div><div class="chips"><button class="${!mx.strip?'on':''}" data-act="mxStrip" data-v="0">✅ A takarító lehúzta</button><button class="${mx.strip?'on':''}" data-act="mxStrip" data-v="1">🧺 Én húztam le</button></div>
+      ${!mx.strip&&cfg.closetPhoto!=='0'?`<div class="dl ${ui.mxPhoto?'':'bad'}" style="margin:6px 0 0">${ui.mxPhoto?'✅ Szekrényfotó csatolva':'📷 <b>Nem te húztad le – fotózd le a szekrényt!</b>'}</div>${ui.modal.viber?'':(ui.mxPhoto?'':`<label class="btn" style="width:100%">📷 Szekrény fotózása<input type="file" id="mxPhoto" accept="image/*" capture="environment" style="display:none"></label>`)}`:''}
       <div class="lbl">➕ Mit csináltál még? (benne lesz az üzenetben)</div><div class="chips">${EXTRA_CHIPS.map(c=>`<button class="${mx.extras.includes(c)?'on':''}" data-act="mxExtra" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
       <input id="mxOther" placeholder="Egyéb (pl. égőt cseréltem)" value="${esc(mx.other||'')}">
-      ${ui.modal.viber?`<div class="lbl">📷 Fotó az üzenethez (pl. az új kód a kulcsőrön)</div>${ui.mxPhoto?`<div class="row" style="margin-top:0"><span class="tag" style="align-self:center">📷 ${esc(ui.mxPhoto.name||'fotó')}</span><button data-act="mxPhotoDel">✕</button></div>`:`<label class="btn" style="width:100%">📷 Fotó készítése / választása<input type="file" id="mxPhoto" accept="image/*" capture="environment" style="display:none"></label>`}`:''}
+      ${ui.modal.viber?`<div class="lbl">📷 Fotó az üzenethez ${!mx.strip&&cfg.closetPhoto!=='0'?'(a szekrényről)':'(pl. az új kód a kulcsőrön)'}</div>${ui.mxPhoto?`<div class="row" style="margin-top:0"><span class="tag" style="align-self:center">📷 ${esc(ui.mxPhoto.name||'fotó')}</span><button data-act="mxPhotoDel">✕</button></div>`:`<label class="btn" style="width:100%">📷 Fotó készítése / választása<input type="file" id="mxPhoto" accept="image/*" capture="environment" style="display:none"></label>`}`:''}
       <div class="lbl">🔑 Kulcsőr kódot átírtad?</div>${(()=>{const G=grpApts(s);if(!G||G.length<2)return'';const f=mx.codeFor||G[0].n;return`<div class="chips">${G.map(x=>`<button class="${f===x.n?'on':''}" data-act="mxCodeFor" data-v="${esc(x.n)}">${esc(x.n)} · ${esc(x.a.code||'–')}</button>`).join('')}</div>`})()}<input id="mxCode" inputmode="text" placeholder="Új kód – ha nem írtad át, hagyd üresen${a&&a.code?' (most: '+esc(a.code)+')':''}" value="${esc(mx.code||'')}">
       ${ui.modal.viber?`<div class="lbl">💬 Az üzenet</div><div class="prev" id="mxPrev">${esc(doneMessage(s,{...mx,todosDone:T.filter(x=>chk[x.t.id]).map(x=>x.t.text),todosLeft:T.filter(x=>!chk[x.t.id]).map(x=>x.t.text)}))}</div>`:''}`})()}
     ${ask?`<div class="mt" style="font-size:18px;margin-top:6px">🔑 Visszaraktad a kulcsot?</div><div class="small">${(()=>{const G=grpApts(s);if(G&&G.length>1&&grpDiff(s).some(f=>f==='code'||f==='keySpot'))return G.map(x=>`<b>${esc(x.n)}</b>: ${x.a.keySpot?esc(x.a.keySpot)+' · ':''}<span class="mono">${esc(x.a.code||'–')}</span>`).join('<br>');return`${a&&a.keySpot?`Helye: ${esc(a.keySpot)}`:''}${a&&a.code?`<br>Kulcsőr: <span class="mono">${esc(a.code)}</span>`:''}`})()}</div>
@@ -2332,9 +2338,9 @@ document.addEventListener('click',e=>{
   if(act==='packs'&&stop){e.preventDefault&&e.preventDefault();stop.packs=Math.max(stop.appt?0:0,(pkOf(stop))+(+d.d));save();render();if(cfg.cap>0){clearTimeout(ui.packT);ui.packT=setTimeout(()=>optimize(),1500)}return}
   if(act==='done'&&stop){askDone(stop,false);return}
   if(act==='doneViber'&&stop){askDone(stop,true);return}
-  if(act==='keyBack'){finishModal('back');return}
+  if(act==='keyBack'){if(!closetOk())return;finishModal('back');return}
   if(act==='mxCodeFor'){ui.mx=ui.mx||{extras:[]};ui.mx.codeFor=d.v;render();return}
-  if(act==='modalDone'){finishModal('none');return}
+  if(act==='modalDone'){if(!closetOk())return;finishModal('none');return}
   if(act==='planStartDel'){if(today){delete today.planStart;save();render();optimize()}return}
   if(act==='mxPhotoDel'){ui.mxPhoto=null;render();return}
   if(act==='mxStrip'){ui.mx=ui.mx||{extras:[]};ui.mx.strip=d.v==='1';render();return}
@@ -2464,7 +2470,7 @@ document.addEventListener('click',e=>{
     if(!confirm(`Törlöd a mai listát (${n} lakás)?${dn?`\n\n⚠ Már ${dn} lakást készre jelöltél – ezek naplója is törlődik! Ha a saját munkanapod, inkább a „Munka vége” gombot használd.`:''}`))return;
     keysHeld=keysHeld.filter(k=>!today.stops.some(s=>s.id===k.id));today=null;ui.open=null;save();render();toast('🗑 Mai lista törölve');return;
   }
-  if(act==='keyKept'){finishModal('kept');return}
+  if(act==='keyKept'){if(!closetOk())return;finishModal('kept');return}
   if(act==='keyCancel'){ui.modal=null;render();return}
   if(act==='keyRet'){returnKey(d.id);return}
   if(act==='urg'&&stop){
