@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#2f7d1a">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="app-version" content="1.34.1">
+<meta name="app-version" content="1.35.0">
 <title>Ágynemű futár</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -871,7 +871,9 @@ function newDay(names,date,append,urgent,info){
   const U=new Set((urgent||[]).map(norm));
   const stops=names.map((n,ix)=>({id:uid(),name:n,ord:ix,status:'pending',cleaner:'done',packs:info&&info[norm(n)]&&(info[norm(n)].dirty||/szennyes/i.test(info[norm(n)].raw||''))?0:1,...dlFor(n,info,date),...(U.has(norm(n))?{urgent:{reason:'üzenetben jelölve',at:Date.now()}}:{})}));
   if(append&&today){
-    const have=new Set(today.stops.filter(s=>s.type!=='depot').flatMap(s=>(s.members||[s.name]).map(norm)));
+    const have=new Set(today.stops.filter(s=>s.type!=='depot'&&s.status!=='done').flatMap(s=>(s.members||[s.name]).map(norm)));
+    const doneN=new Set(today.stops.filter(s=>s.type!=='depot'&&s.status==='done').flatMap(s=>(s.members||[s.name]).map(norm)));
+    stops.forEach(s=>{if(doneN.has(norm(s.name))){s.revisit={why:(info&&info[norm(s.name)]&&info[norm(s.name)].raw)||'visszamentem'};s.packs=0;if(!s.dl||s.dl.def){delete s.dl;s.nobook=true}}});
     const fresh=stops.filter(s=>!have.has(norm(s.name)));
     const batch=uid();fresh.forEach(s=>s.batch=batch);if(fresh.length)today.lastBatch=batch;
     const ei=today.stops.findIndex(s=>s.type==='depot'&&s.kind==='end'&&s.status!=='done');
@@ -1401,7 +1403,8 @@ function dlBadge(s,done){
   if(s.appt)return'';
   if(!done){const a=getApt(s),p=[];
     if(s.locked||today&&today.orderLocked)p.push(`<span class="dlb">📌 rögzítve</span>`);
-    if(!s.appt&&pkOf(s)===0)p.push(`<span class="dlb">♻ csak szennyest hozol</span>`);
+    if(s.revisit)p.push(`<span class="dlb late">↻ vissza: ${esc(s.revisit.why||'')}</span>`);
+    else if(!s.appt&&pkOf(s)===0)p.push(`<span class="dlb">♻ csak szennyest hozol</span>`);
     if(s.later)p.push(`<span class="dlb late">↩ vissza kell jönni${s.later>Date.now()+6e4?' – '+fmtT(s.later)+' után':''}</span>`);
     else if(a&&a.notBefore)p.push(`<span class="dlb">⏳ ${esc(a.notBefore)} után</span>`);
     if(s.viaDepot)p.push(`<span class="dlb late">🏭 előbb a mosodába${s.viaDepot.ready?' ('+fmtT(s.viaDepot.ready)+'-tól)':''}</span>`);
@@ -1522,6 +1525,7 @@ function stopCard(s){
     h+=`<div class="sec"><div class="row" style="margin-top:0"><button class="sm flex1" data-act="prob" data-id="${s.id}" style="border-color:var(--warn);color:var(--warn)">⚠ Probléma</button><button class="sm flex1" data-act="codeChg" data-id="${s.id}">🔑 Kódot átírtam</button></div>`;
     (s.codeChanges||(s.codeChange?[s.codeChange]:[])).forEach(c=>{h+=`<div class="small">🔑 Kód átírva${s.members&&c.name?' ('+esc(c.name)+')':''}: <s>${esc(c.from)}</s> → <b>${esc(c.to)}</b></div>`});
     h+=(s.problems||[]).map(p=>`<div class="issue small"><b>⚠ ${esc(p.type)}</b> · ${fmtT(p.at)}${p.text?'<br>'+esc(p.text):''}</div>`).join('');
+    if(done&&s.type!=='depot'&&!s.appt)h+=`<div class="row"><button class="sm flex1" data-act="revisit" data-id="${s.id}">↻ Vissza kell mennem (pl. kukászsák)</button></div>`;
     h+=`<div class="row">${done?`<button class="sm flex1" data-act="undo" data-id="${s.id}">↩ Visszavon</button><button class="sm" data-act="done" data-id="${s.id}" style="display:none"></button>`:`<button class="sm" data-act="move" data-id="${s.id}" data-d="-1">▲</button><button class="sm" data-act="move" data-id="${s.id}" data-d="1">▼</button><button class="sm flex1" data-act="reloadAfter" data-id="${s.id}">🔄 Újratöltés utána</button><button class="sm" data-act="skipStop" data-id="${s.id}" title="Ma kimarad">🚫</button>`}<button class="sm" data-act="edit" data-id="${s.id}">✏️</button><button class="sm bad" data-act="del" data-id="${s.id}">✕</button></div>`;
     {const mi=aptMisc(a);if(mi)h+=ui.miscOpen===s.id?`<div class="lbl">Egyéb adatok</div>${mi}<div class="row"><button class="sm" data-act="miscOpen" data-id="">▲ Elrejt</button></div>`:`<div class="row"><button class="sm flex1" data-act="miscOpen" data-id="${s.id}" style="opacity:.7">ℹ️ Egyéb adatok (wifi, tulaj, pótkulcsőr…)</button></div>`}
     h+='</div>';
@@ -1760,7 +1764,7 @@ function viewSet(){
   <div class="row"><button class="flex1" data-act="checkUpdate">🔄 Frissítések keresése</button></div>
   <div class="mut small" style="margin-top:6px">A frissítés nem törli az adataidat.</div></div>`;
 }
-const viberText=s=>cfg.template.replace('{név}',s.name);
+const viberText=s=>s.revisit?`${s.name}: ${s.revisit.why||'visszamentem'} ✔`:cfg.template.replace('{név}',s.name);
 const EXTRA_CHIPS=['🧻 WC-papír pótolva','🗑 Kukászsák pótolva','🧺 Törölköző pótolva','☕ Kávé / cukor pótolva','🧴 Tisztítószer pótolva','🧹 Plusz takarítás'];
 // Kész-üzenet: név + minden, amit jelezni kell (lehúzás, kódcsere, teendők, extrák, problémák, kulcs, megjegyzés)
 function doneMessage(s,mx){
@@ -1777,7 +1781,7 @@ function doneMessage(s,mx){
   if((cfg.msgStyle||'short')==='short'){
     const p=[];
     if(strip)p.push('lehúztam');
-    if(!s.appt&&pkOf(s)===0)p.push('szennyes elhozva');
+    if(!s.appt&&!s.revisit&&pkOf(s)===0)p.push('szennyes elhozva');
     ccs.forEach(c=>p.push(ccT(c)));
     todosDone.forEach(t=>p.push(t));
     extras.forEach(t=>p.push(t));
@@ -1789,7 +1793,7 @@ function doneMessage(s,mx){
   }
   const L=[viberText(s)];
   if(strip)L.push('🧺 Az ágyneműt én húztam le');
-  if(!s.appt&&pkOf(s)===0)L.push('♻ A szennyest elhoztam (tisztát nem vittem)');
+  if(!s.appt&&!s.revisit&&pkOf(s)===0)L.push('♻ A szennyest elhoztam (tisztát nem vittem)');
   ccs.forEach(c=>L.push(`🔑 Kulcsőr kódot átírtam${s.members&&c.name?' ('+c.name+')':''}: ${c.to}${c.from?' (régi: '+c.from+')':''}`));
   todosDone.forEach(t=>L.push('✅ '+t));
   extras.forEach(t=>L.push('✅ '+t));
@@ -1957,7 +1961,7 @@ function loadModal(){
     <div class="mt">🧺 Bepakolás${L.pickup?' – mosodai felvétel':''}</div>
     ${L.pickup?'':`<div class="small">Ma még <b>${tot} táska</b> · ${pend.length} megálló → <b>${nR} kör</b></div>
     <div class="row" style="margin-top:0;align-items:center"><span class="flex1 small">Ennyi táska fér az autóba:</span><input data-loadcap="1" inputmode="numeric" value="${cap||''}" placeholder="nincs korlát" style="width:110px;margin:0"></div>`}
-    ${(()=>{const z=pend.filter(s=>!s.appt&&pkOf(s)===0);return z.length&&!L.pickup?`<div class="small">♻ Csak a szennyest hozod (nem pakolsz): ${z.map(s=>`<b>${esc(s.name)}</b> <a href="#" data-act="packs" data-id="${s.id}" data-d="1">+ mégis viszek</a>`).join(', ')}</div>`:''})()}
+    ${(()=>{const z=pend.filter(s=>!s.appt&&!s.revisit&&pkOf(s)===0);return z.length&&!L.pickup?`<div class="small">♻ Csak a szennyest hozod (nem pakolsz): ${z.map(s=>`<b>${esc(s.name)}</b> <a href="#" data-act="packs" data-id="${s.id}" data-d="1">+ mégis viszek</a>`).join(', ')}</div>`:''})()}
     ${notReady.length&&!L.pickup?`<div class="small">🏭 Nincs kész a mosás, később hozod: ${notReady.map(s=>`<b>${esc(s.name)}</b>${s.viaDepot.ready?' ('+fmtT(s.viaDepot.ready)+')':''} <a href="#" data-act="loadNR" data-id="${s.id}">✕</a>`).join(', ')}</div>`:''}
     <div class="lbl">Pakolás sorrendje <span class="mut" style="text-transform:none">– az 1. kerüljön leghátra · a szám = táska</span></div>
     ${load.length?load.map(row).join(''):'<div class="small mut">Ebben a körben nincs mit bepakolni.</div>'}
@@ -2439,6 +2443,10 @@ document.addEventListener('click',e=>{
     if(!c&&!parkOf(addr)){toast('Ennek a címnek még nincs helye a térképen');return}
     ui.pickPark={addr,label:d.label||addr,center:c||parkOf(addr),back:ui.tab};ui.tab='map';render();return}
   if(act==='pickParkCancel'){const b=ui.pickPark&&ui.pickPark.back;ui.pickPark=null;ui.tab=b||'today';render();return}
+  if(act==='revisit'&&stop){const why=prompt(stop.name+' – miért mész vissza? (ez megy az üzenetbe is)','kukászsák kirakva');if(why===null)return;
+    const s={id:uid(),name:stop.members?stop.members[0]:stop.name,...(stop.members?{members:[...stop.members],name:stop.name}:{}),status:'pending',cleaner:'done',packs:0,nobook:true,revisit:{why:why||'visszamentem',from:stop.id}};
+    const ei=today.stops.findIndex(x=>x.type==='depot'&&x.kind==='end'&&x.status!=='done');today.stops.splice(ei<0?today.stops.length:ei,0,s);
+    ui.open=null;save();render();toast('↻ '+s.name+' visszakerült a tervbe ('+(why||'')+') – újratervezés…');optimize();return}
   if(act==='loadOpen'){ui.modal={kind:'load',at:d.at||null};render();return}
   if(act==='loadClose'){ui.modal=null;render();return}
   if(act==='loadPlan'){ui.modal=null;render();optimize();return}
@@ -2530,7 +2538,9 @@ document.addEventListener('click',e=>{
   }
   if(act==='installNo'){LS.set('installDismiss',Date.now());render();return}
   if(act==='unlink'&&stop){delete cfg.alias[norm(stop.name)];save();render();replan();return}
-  if(act==='undo'&&stop){stop.status='pending';delete stop.doneAt;delete stop.legKm;delete stop.approx;delete stop.round;delete stop.key;keysHeld=keysHeld.filter(k=>k.id!==stop.id);save();render();replan();return}
+  if(act==='undo'&&stop){stop.status='pending';['doneAt','legKm','approx','round','key','arrivedAt','legStartAt','navAt','pos','legPlanMin','legPlanKm','legPlanEta','legPlanPred','eta','etaDone'].forEach(f=>delete stop[f]);keysHeld=keysHeld.filter(k=>k.id!==stop.id);
+    today.stops.splice(today.stops.indexOf(stop),1);const fp=today.stops.findIndex(x=>x.status!=='done');today.stops.splice(fp<0?today.stops.length:fp,0,stop); // a még hátralévők közé
+    save();render();optimize();return}
   if(act==='edit'&&stop){ui.edit=ui.edit===stop.id?null:stop.id;render();return}
   if(act==='del'&&stop){
     if(confirm((stop.type==='depot'?'Az újratöltés':stop.name)+' törlése a mai listáról?')){today.stops=today.stops.filter(s=>s!==stop);save();render();replan()}return;
