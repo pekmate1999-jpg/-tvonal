@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#2f7d1a">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="app-version" content="1.33.0">
+<meta name="app-version" content="1.34.0">
 <title>Ágynemű futár</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -1996,10 +1996,10 @@ function saveMeter(){
 function askDone(stop,viber){
   if(stop.appt){markDone(stop.id);return}
   if(stop.type==='depot'||(cfg.keyAsk==='0'&&cfg.doneAsk==='0'&&!stopTodos(stop).length)){if(viber)sendViber(doneMessage(stop));markDone(stop.id);return}
-  ui.todoChk={};ui.mxPhoto=null;ui.mx={extras:[],other:'',code:'',strip:stop.cleaner==='strip'};
+  ui.todoChk={};ui.mxPhoto=null;ui.closetPh=[];ui.mx={extras:[],other:'',code:'',strip:stop.cleaner==='strip'};
   ui.modal={id:stop.id,viber:!!viber};render();
 }
-function closetOk(){const mx=ui.mx||{};if(cfg.closetPhoto==='0'||mx.strip||ui.mxPhoto)return true;
+function closetOk(){const mx=ui.mx||{};if(cfg.closetPhoto==='0'||mx.strip||(ui.closetPh&&ui.closetPh.length))return true;
   const s=ui.modal&&today&&today.stops.find(x=>x.id===ui.modal.id);if(!s||s.type==='depot'||s.appt)return true;
   return confirm('📷 Nem csatoltál fotót a szekrényről.\n\nLefotóztad? (OK = igen, kész · Mégse = visszamegyek fotózni)')}
 function finishModal(answer){
@@ -2020,9 +2020,10 @@ function finishModal(answer){
   }
   if(answer==='kept'){const a=getApt(s);keysHeld=keysHeld.filter(k=>k.id!==s.id);keysHeld.push({id:s.id,name:s.name,akey:a?norm(a.name):'',at:Date.now(),date:today.date})}
   save();
-  const ph=ui.mxPhoto;ui.mxPhoto=null;
+  const ph=ui.mxPhoto;ui.mxPhoto=null;const cph=ui.closetPh||[];ui.closetPh=[];
   if(m.viber)sendViber(doneMessage(s),ph);   // a gombnyomásban marad, így a megosztás menü megnyílhat
   markDone(s.id);
+  if(cph.length){ui.closetSend={files:cph,name:s.name};ui.modal={kind:'closetSend'};render()}
   if(answer==='kept')toast('🔑 Felírtam: '+s.name+' kulcsa nálad van');
   else if(s.todosLeft&&s.todosLeft.length)toast('📝 Nyitva maradt: '+s.todosLeft.join(', ')+' – legközelebb is látod');
 }
@@ -2068,6 +2069,10 @@ function modalHtml(){
   if(!today)return'';
   if(ui.modal.kind==='prob')return probModal();
   if(ui.modal.kind==='load')return loadModal();
+  if(ui.modal.kind==='closetSend'){const C=ui.closetSend||{files:[]};return`<div class="ov"><div class="modal"><div class="mt">📷 Szekrényfotó – ${esc(C.name||'')}</div>
+    <div class="small">${C.files.length} fotó. Nyomd meg, és válaszd ki a chatet, ahova a szekrényfotók mennek.</div>
+    <button class="pri" data-act="closetSend">📤 ${C.sent?'Újra küldöm':'Szekrényfotó küldése'}</button>${C.sent?'<div class="small">✅ Megosztva</div>':''}
+    <button data-act="closetClose">${C.sent?'Kész':'Most nem'}</button></div></div>`}
   const s=today.stops.find(x=>x.id===ui.modal.id);if(!s)return'';
   const a=getApt(s),T=stopTodos(s),ask=cfg.keyAsk!=='0',chk=ui.todoChk||{};
   return`<div class="ov"><div class="modal">
@@ -2076,10 +2081,11 @@ function modalHtml(){
     ${T.length?`<div class="small">📝 Teendők – pipáld ki, amit elintéztél (ami kimarad, legközelebb is itt lesz):</div>`+T.map(({a:x,t})=>`<button class="${chk[t.id]?'on':''}" style="justify-content:flex-start;text-align:left;font-size:16px;padding:12px" data-act="todoChk" data-tid="${t.id}">${chk[t.id]?'☑':'☐'} ${T.length&&stopApts(s).length>1?esc(x.name)+': ':''}${esc(t.text)}</button>`).join(''):''}
     ${(()=>{const mx=ui.mx||{extras:[]};
       return`<div class="lbl" style="margin-top:4px">🧺 Ágynemű</div><div class="chips"><button class="${!mx.strip?'on':''}" data-act="mxStrip" data-v="0">✅ A takarító lehúzta</button><button class="${mx.strip?'on':''}" data-act="mxStrip" data-v="1">🧺 Én húztam le</button></div>
-      ${!mx.strip&&cfg.closetPhoto!=='0'?`<div class="dl ${ui.mxPhoto?'':'bad'}" style="margin:6px 0 0">${ui.mxPhoto?'✅ Szekrényfotó csatolva':'📷 <b>Nem te húztad le – fotózd le a szekrényt!</b>'}</div>${ui.modal.viber?'':(ui.mxPhoto?'':`<label class="btn" style="width:100%">📷 Szekrény fotózása<input type="file" id="mxPhoto" accept="image/*" capture="environment" style="display:none"></label>`)}`:''}
+      ${!mx.strip&&cfg.closetPhoto!=='0'?(()=>{const n=(ui.closetPh||[]).length;return`<div class="dl ${n?'':'bad'}" style="margin:6px 0 0">${n?`✅ Szekrényfotó: ${n} db – a „Kész” után külön elküldheted`:'📷 <b>Nem te húztad le – fotózd le a szekrényt!</b> <span class="small">(külön küldöd, nem az üzenettel)</span>'}</div>
+        <div class="row" style="margin-top:4px"><label class="btn flex1 sm" style="padding:10px!important">📷 ${n?'Még egy fotó':'Szekrény fotózása'}<input type="file" id="closetPhoto" accept="image/*" capture="environment" style="display:none"></label>${n?`<button class="sm" data-act="closetDel">✕ Törlés</button>`:''}</div>`})():''}
       <div class="lbl">➕ Mit csináltál még? (benne lesz az üzenetben)</div><div class="chips">${EXTRA_CHIPS.map(c=>`<button class="${mx.extras.includes(c)?'on':''}" data-act="mxExtra" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
       <input id="mxOther" placeholder="Egyéb (pl. égőt cseréltem)" value="${esc(mx.other||'')}">
-      ${ui.modal.viber?`<div class="lbl">📷 Fotó az üzenethez ${!mx.strip&&cfg.closetPhoto!=='0'?'(a szekrényről)':'(pl. az új kód a kulcsőrön)'}</div>${ui.mxPhoto?`<div class="row" style="margin-top:0"><span class="tag" style="align-self:center">📷 ${esc(ui.mxPhoto.name||'fotó')}</span><button data-act="mxPhotoDel">✕</button></div>`:`<label class="btn" style="width:100%">📷 Fotó készítése / választása<input type="file" id="mxPhoto" accept="image/*" capture="environment" style="display:none"></label>`}`:''}
+      ${ui.modal.viber?`<div class="lbl">📷 Fotó az üzenethez (pl. az új kód a kulcsőrön)</div>${ui.mxPhoto?`<div class="row" style="margin-top:0"><span class="tag" style="align-self:center">📷 ${esc(ui.mxPhoto.name||'fotó')}</span><button data-act="mxPhotoDel">✕</button></div>`:`<label class="btn" style="width:100%">📷 Fotó készítése / választása<input type="file" id="mxPhoto" accept="image/*" capture="environment" style="display:none"></label>`}`:''}
       <div class="lbl">🔑 Kulcsőr kódot átírtad?</div>${(()=>{const G=grpApts(s);if(!G||G.length<2)return'';const f=mx.codeFor||G[0].n;return`<div class="chips">${G.map(x=>`<button class="${f===x.n?'on':''}" data-act="mxCodeFor" data-v="${esc(x.n)}">${esc(x.n)} · ${esc(x.a.code||'–')}</button>`).join('')}</div>`})()}<input id="mxCode" inputmode="text" placeholder="Új kód – ha nem írtad át, hagyd üresen${a&&a.code?' (most: '+esc(a.code)+')':''}" value="${esc(mx.code||'')}">
       ${ui.modal.viber?`<div class="lbl">💬 Az üzenet</div><div class="prev" id="mxPrev">${esc(doneMessage(s,{...mx,todosDone:T.filter(x=>chk[x.t.id]).map(x=>x.t.text),todosLeft:T.filter(x=>!chk[x.t.id]).map(x=>x.t.text)}))}</div>`:''}`})()}
     ${ask?`<div class="mt" style="font-size:18px;margin-top:6px">🔑 Visszaraktad a kulcsot?</div><div class="small">${(()=>{const G=grpApts(s);if(G&&G.length>1&&grpDiff(s).some(f=>f==='code'||f==='keySpot'))return G.map(x=>`<b>${esc(x.n)}</b>: ${x.a.keySpot?esc(x.a.keySpot)+' · ':''}<span class="mono">${esc(x.a.code||'–')}</span>`).join('<br>');return`${a&&a.keySpot?`Helye: ${esc(a.keySpot)}`:''}${a&&a.code?`<br>Kulcsőr: <span class="mono">${esc(a.code)}</span>`:''}`})()}</div>
@@ -2343,6 +2349,11 @@ document.addEventListener('click',e=>{
   if(act==='modalDone'){if(!closetOk())return;finishModal('none');return}
   if(act==='planStartDel'){if(today){delete today.planStart;save();render();optimize()}return}
   if(act==='mxPhotoDel'){ui.mxPhoto=null;render();return}
+  if(act==='closetDel'){ui.closetPh=[];render();return}
+  if(act==='closetSend'){const F=(ui.closetSend&&ui.closetSend.files)||[];
+    if(navigator.share&&navigator.canShare&&navigator.canShare({files:F})){navigator.share({files:F}).then(()=>{ui.closetSend.sent=true;render()}).catch(e=>{if(e&&e.name!=='AbortError')toast('Nem sikerült megosztani: '+e.message)})}
+    else toast('Ez a telefon nem tud fotót megosztani innen – a Galériából küldd el');return}
+  if(act==='closetClose'){ui.closetSend=null;ui.modal=null;render();return}
   if(act==='mxStrip'){ui.mx=ui.mx||{extras:[]};ui.mx.strip=d.v==='1';render();return}
   if(act==='mxExtra'){ui.mx=ui.mx||{extras:[]};const i=ui.mx.extras.indexOf(d.v);if(i<0)ui.mx.extras.push(d.v);else ui.mx.extras.splice(i,1);render();return}
   if(act==='codeChg'&&stop){let a=getApt(stop);if(!a){toast('Nincs lakás-adat');return}
@@ -2581,6 +2592,7 @@ document.addEventListener('change',async e=>{
       const old=today.startedAt;today.startedAt=at;today.stops.forEach(s=>{if(s.legStartAt===old)s.legStartAt=at});save();render();toast('▶ Kezdés: '+fmtT(at))}
     else{today.planStart=at;save();render();optimize();toast(at>Date.now()?'🕘 A tervet '+fmtT(at)+'-s indulással számolom':'A megadott idő már elmúlt – a mostani időből tervezek')}
     return}
+  if(t.id==='closetPhoto'&&t.files&&t.files.length){ui.closetPh=[...(ui.closetPh||[]),...t.files];render();return}
   if(t.id==='mxPhoto'&&t.files&&t.files[0]){ui.mxPhoto=t.files[0];render();return}
   if(t.dataset.vnote){const s=today&&today.stops.find(x=>x.id===t.dataset.vnote);if(s){s.vnote=t.value.trim();save()}return}
   if(t.dataset.cfg){const k=t.dataset.cfg;cfg[k]=t.dataset.num?(Number(t.value)||0):t.value.trim();save();return}
