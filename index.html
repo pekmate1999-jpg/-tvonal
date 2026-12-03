@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#2f7d1a">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="app-version" content="1.34.0">
+<meta name="app-version" content="1.34.1">
 <title>Ágynemű futár</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -2070,7 +2070,7 @@ function modalHtml(){
   if(ui.modal.kind==='prob')return probModal();
   if(ui.modal.kind==='load')return loadModal();
   if(ui.modal.kind==='closetSend'){const C=ui.closetSend||{files:[]};return`<div class="ov"><div class="modal"><div class="mt">📷 Szekrényfotó – ${esc(C.name||'')}</div>
-    <div class="small">${C.files.length} fotó. Nyomd meg, és válaszd ki a chatet, ahova a szekrényfotók mennek.</div>
+    <div class="small">${C.files.length} fotó, mellette: „<b>${esc(C.name||"")} – szekrény</b>”. Nyomd meg, és válaszd ki a chatet. (A szöveg a vágólapra is kerül, ha a chat nem venné át.)</div>
     <button class="pri" data-act="closetSend">📤 ${C.sent?'Újra küldöm':'Szekrényfotó küldése'}</button>${C.sent?'<div class="small">✅ Megosztva</div>':''}
     <button data-act="closetClose">${C.sent?'Kész':'Most nem'}</button></div></div>`}
   const s=today.stops.find(x=>x.id===ui.modal.id);if(!s)return'';
@@ -2351,7 +2351,8 @@ document.addEventListener('click',e=>{
   if(act==='mxPhotoDel'){ui.mxPhoto=null;render();return}
   if(act==='closetDel'){ui.closetPh=[];render();return}
   if(act==='closetSend'){const F=(ui.closetSend&&ui.closetSend.files)||[];
-    if(navigator.share&&navigator.canShare&&navigator.canShare({files:F})){navigator.share({files:F}).then(()=>{ui.closetSend.sent=true;render()}).catch(e=>{if(e&&e.name!=='AbortError')toast('Nem sikerült megosztani: '+e.message)})}
+    if(navigator.share&&navigator.canShare&&navigator.canShare({files:F})){const tx=(ui.closetSend.name||'')+' – szekrény';try{navigator.clipboard&&navigator.clipboard.writeText(tx).catch(()=>{})}catch(e){}
+    navigator.share({files:F,text:tx}).then(()=>{ui.closetSend.sent=true;render()}).catch(e=>{if(e&&e.name!=='AbortError')toast('Nem sikerült megosztani: '+e.message)})}
     else toast('Ez a telefon nem tud fotót megosztani innen – a Galériából küldd el');return}
   if(act==='closetClose'){ui.closetSend=null;ui.modal=null;render();return}
   if(act==='mxStrip'){ui.mx=ui.mx||{extras:[]};ui.mx.strip=d.v==='1';render();return}
