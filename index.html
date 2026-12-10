@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#2f7d1a">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="app-version" content="1.35.0">
+<meta name="app-version" content="1.35.1">
 <title>Ágynemű futár</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -1781,7 +1781,6 @@ function doneMessage(s,mx){
   if((cfg.msgStyle||'short')==='short'){
     const p=[];
     if(strip)p.push('lehúztam');
-    if(!s.appt&&!s.revisit&&pkOf(s)===0)p.push('szennyes elhozva');
     ccs.forEach(c=>p.push(ccT(c)));
     todosDone.forEach(t=>p.push(t));
     extras.forEach(t=>p.push(t));
@@ -1793,7 +1792,6 @@ function doneMessage(s,mx){
   }
   const L=[viberText(s)];
   if(strip)L.push('🧺 Az ágyneműt én húztam le');
-  if(!s.appt&&!s.revisit&&pkOf(s)===0)L.push('♻ A szennyest elhoztam (tisztát nem vittem)');
   ccs.forEach(c=>L.push(`🔑 Kulcsőr kódot átírtam${s.members&&c.name?' ('+c.name+')':''}: ${c.to}${c.from?' (régi: '+c.from+')':''}`));
   todosDone.forEach(t=>L.push('✅ '+t));
   extras.forEach(t=>L.push('✅ '+t));
